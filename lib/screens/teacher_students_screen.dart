@@ -5,7 +5,12 @@ import '../theme/app_theme.dart';
 import '../widgets/app_widgets.dart';
 
 class TeacherStudentsScreen extends StatefulWidget {
-  const TeacherStudentsScreen({super.key});
+  const TeacherStudentsScreen({
+    super.key,
+    this.isMentor = false,
+  });
+
+  final bool isMentor;
 
   @override
   State<TeacherStudentsScreen> createState() => _TeacherStudentsScreenState();
@@ -212,10 +217,11 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
           children: [
-            const PageHeading(
+            PageHeading(
               title: 'Murid Bimbingan',
-              subtitle:
-                  'Daftar siswa PKL beserta tempat praktik dan pembimbing IDUKA.',
+              subtitle: widget.isMentor
+                  ? 'Daftar siswa PKL yang melaksanakan praktik di instansi Anda.'
+                  : 'Daftar siswa PKL beserta tempat praktik dan pembimbing IDUKA.',
             ),
             SectionLabel(
               'Siswa terdaftar',
@@ -348,10 +354,20 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
                                   ),
                                 ),
                               ],
-                              if (mentor != null) ...[
+                              if (!widget.isMentor && mentor != null) ...[
                                 const SizedBox(height: 6),
                                 Text(
                                   'Mentor IDUKA: ${mentor.fullName}',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.maroon,
+                                  ),
+                                ),
+                              ] else if (widget.isMentor && item.teacher != null) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Guru Pembimbing: ${item.teacher!.fullName}',
                                   style: const TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w600,
@@ -388,7 +404,7 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
                                 ),
                               ),
                             ),
-                            if (mentor != null) ...[
+                            if (!widget.isMentor && mentor != null) ...[
                               const SizedBox(width: 8),
                               Expanded(
                                 child: OutlinedButton.icon(
@@ -405,6 +421,32 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
                                     size: 16,
                                   ),
                                   label: const Text('Hubungi Mentor'),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: AppColors.green,
+                                    side: const BorderSide(
+                                      color: AppColors.green,
+                                    ),
+                                    minimumSize: const Size.fromHeight(40),
+                                  ),
+                                ),
+                              ),
+                            ] else if (widget.isMentor && item.teacher != null) ...[
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: () => _showContactSheet(
+                                    context,
+                                    name: item.teacher!.fullName,
+                                    subtitle:
+                                        'Guru Pembimbing • ${item.companyName}',
+                                    phone: item.teacher!.phone ?? '',
+                                    email: item.teacher!.email,
+                                  ),
+                                  icon: const Icon(
+                                    Icons.school_rounded,
+                                    size: 16,
+                                  ),
+                                  label: const Text('Hubungi Guru'),
                                   style: OutlinedButton.styleFrom(
                                     foregroundColor: AppColors.green,
                                     side: const BorderSide(

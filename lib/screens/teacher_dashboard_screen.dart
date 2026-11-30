@@ -9,12 +9,14 @@ class TeacherDashboardScreen extends StatefulWidget {
   const TeacherDashboardScreen({
     super.key,
     this.teacherName = 'Guru Pembimbing',
+    this.isMentor = false,
     required this.onOpenStudents,
     required this.onOpenAttendance,
     required this.onOpenReviews,
   });
 
   final String teacherName;
+  final bool isMentor;
   final VoidCallback onOpenStudents;
   final VoidCallback onOpenAttendance;
   final VoidCallback onOpenReviews;
@@ -68,7 +70,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
         .where((j) => j.entry.status == ApprovalStatus.pending)
         .length;
     final firstName = widget.teacherName.trim().isEmpty
-        ? 'Guru'
+        ? (widget.isMentor ? 'Mentor' : 'Guru')
         : widget.teacherName.trim().split(' ').first;
 
     return SafeArea(
@@ -114,9 +116,9 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
                         ),
                       ),
                       const Spacer(),
-                      const InfoPill(
-                        label: 'GURU PEMBIMBING',
-                        color: Color(0x33FFFFFF),
+                      InfoPill(
+                        label: widget.isMentor ? 'MENTOR IDUKA' : 'GURU PEMBIMBING',
+                        color: const Color(0x33FFFFFF),
                         textColor: Colors.white,
                       ),
                     ],
@@ -132,7 +134,9 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Pantau kehadiran, lokasi PKL, dan jurnal kegiatan siswa bimbingan Anda.',
+                    widget.isMentor
+                        ? 'Pantau kehadiran, lokasi PKL, dan jurnal kegiatan siswa bimbingan di instansi Anda.'
+                        : 'Pantau kehadiran, lokasi PKL, dan jurnal kegiatan siswa bimbingan Anda.',
                     style: TextStyle(
                       color: Colors.white.withValues(alpha: 0.82),
                       fontSize: 12,
@@ -201,7 +205,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
                     iconColor: AppColors.amber,
                     iconBg: AppColors.paleAmber,
                     title: 'Jurnal Kegiatan Siswa',
-                    subtitle: '${_journals.length} jurnal (${pendingJournals} menunggu review)',
+                    subtitle: '${_journals.length} jurnal ($pendingJournals menunggu review)',
                     onTap: widget.onOpenReviews,
                   ),
                 ],
