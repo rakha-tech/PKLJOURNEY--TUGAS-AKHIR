@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -30,26 +30,29 @@ class _JournalScreenState extends State<JournalScreen> {
 
   Future<void> _loadJournals() async {
     setState(() => _isLoading = true);
+
     try {
       final list = await _journalService.fetchMyJournals();
-      if (mounted) {
-        setState(() {
-          _entries
-            ..clear()
-            ..addAll(list);
-          _isLoading = false;
-        });
-      }
+
+      if (!mounted) return;
+
+      setState(() {
+        _entries
+          ..clear()
+          ..addAll(list);
+        _isLoading = false;
+      });
     } catch (e) {
-      if (mounted) {
-        setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Gagal memuat jurnal: $e'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
+      if (!mounted) return;
+
+      setState(() => _isLoading = false);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal memuat jurnal: $e'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
     }
   }
 
@@ -60,10 +63,12 @@ class _JournalScreenState extends State<JournalScreen> {
       backgroundColor: Colors.transparent,
       builder: (context) => _JournalFormSheet(journalService: _journalService),
     );
+
     if (entry != null && mounted) {
       setState(() {
         _entries.insert(0, entry);
       });
+
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Jurnal berhasil disimpan dan diunggah.'),
@@ -121,10 +126,7 @@ class _JournalScreenState extends State<JournalScreen> {
               ),
             ),
             const SizedBox(height: 22),
-            SectionLabel(
-              'Catatanmu',
-              action: '${_entries.length} kegiatan',
-            ),
+            SectionLabel('Catatanmu', action: '${_entries.length} kegiatan'),
             if (_isLoading && _entries.isEmpty)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 40),
@@ -292,7 +294,8 @@ class _JournalFormSheetState extends State<_JournalFormSheet> {
   final _descriptionController = TextEditingController();
   final _picker = ImagePicker();
 
-  File? _selectedPhotoFile;
+  Uint8List? _selectedPhotoBytes;
+  String? _selectedPhotoName;
   bool _photoError = false;
   bool _isSaving = false;
 
@@ -304,20 +307,38 @@ class _JournalFormSheetState extends State<_JournalFormSheet> {
   }
 
   Future<void> _pickImage(ImageSource source) async {
-    final xFile = await _picker.pickImage(
-      source: source,
-      imageQuality: 80,
-      maxWidth: 1280,
-    );
-    if (xFile == null || !mounted) return;
-    setState(() {
-      _selectedPhotoFile = File(xFile.path);
-      _photoError = false;
-    });
+    try {
+      final xFile = await _picker.pickImage(
+        source: source,
+        imageQuality: 80,
+        maxWidth: 1280,
+      );
+
+      if (xFile == null || !mounted) return;
+
+      final bytes = await xFile.readAsBytes();
+
+      if (!mounted) return;
+
+      setState(() {
+        _selectedPhotoBytes = bytes;
+        _selectedPhotoName = xFile.name;
+        _photoError = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal memilih foto: $e'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
-  void _choosePhoto() {
-    showModalBottomSheet<ImageSource>(
+  Future<void> _choosePhoto() async {
+    final source = await showModalBottomSheet<ImageSource>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (pickerContext) => Container(
@@ -353,7 +374,7 @@ class _JournalFormSheetState extends State<_JournalFormSheet> {
               ),
               const SizedBox(height: 4),
               const Text(
-                'Ambil foto langsung atau unggah dari galeri untuk melengkapi jurnal:',
+                'Ambil foto langsung atau pilih dari galeri untuk melengkapi jurnal:',
                 style: TextStyle(fontSize: 12, color: AppColors.muted),
               ),
               const SizedBox(height: 20),
@@ -361,8 +382,9 @@ class _JournalFormSheetState extends State<_JournalFormSheet> {
                 children: [
                   Expanded(
                     child: ElevatedButton.icon(
-                      onPressed: () =>
-                          Navigator.pop(pickerContext, ImageSource.camera),
+                      onPressed: () {
+                        Navigator.pop(pickerContext, ImageSource.camera);
+                      },
                       icon: const Icon(Icons.camera_alt_rounded, size: 18),
                       label: const Text('Buka Kamera'),
                       style: ElevatedButton.styleFrom(
@@ -373,8 +395,9 @@ class _JournalFormSheetState extends State<_JournalFormSheet> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: () =>
-                          Navigator.pop(pickerContext, ImageSource.gallery),
+                      onPressed: () {
+                        Navigator.pop(pickerContext, ImageSource.gallery);
+                      },
                       icon: const Icon(Icons.photo_library_rounded, size: 18),
                       label: const Text('Pilih Galeri'),
                       style: OutlinedButton.styleFrom(
@@ -389,22 +412,23 @@ class _JournalFormSheetState extends State<_JournalFormSheet> {
           ),
         ),
       ),
-    ).then((source) {
-      if (source != null) {
-        _pickImage(source);
-      }
-    });
+    );
+
+    if (source != null) {
+      await _pickImage(source);
+    }
   }
 
   Future<void> _save() async {
     final isFormValid = _formKey.currentState?.validate() ?? false;
-    if (_selectedPhotoFile == null) {
+
+    if (_selectedPhotoBytes == null) {
       setState(() {
         _photoError = true;
       });
     }
 
-    if (!isFormValid || _selectedPhotoFile == null) {
+    if (!isFormValid || _selectedPhotoBytes == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Wajib melampirkan foto dokumentasi kegiatan!'),
@@ -416,32 +440,36 @@ class _JournalFormSheetState extends State<_JournalFormSheet> {
     }
 
     setState(() => _isSaving = true);
+
     try {
       final entry = await widget.journalService.addJournal(
         title: _titleController.text.trim(),
         description: _descriptionController.text.trim(),
-        photoFile: _selectedPhotoFile!,
+        photoBytes: _selectedPhotoBytes!,
       );
+
       if (mounted) {
         Navigator.of(context).pop(entry);
       }
     } catch (e) {
-      if (mounted) {
-        setState(() => _isSaving = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Gagal menyimpan jurnal: $e'),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: AppColors.maroon,
-          ),
-        );
-      }
+      if (!mounted) return;
+
+      setState(() => _isSaving = false);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal menyimpan jurnal: $e'),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: AppColors.maroon,
+        ),
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final bottom = MediaQuery.viewInsetsOf(context).bottom;
+
     return Container(
       padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + bottom),
       decoration: const BoxDecoration(
@@ -484,9 +512,12 @@ class _JournalFormSheetState extends State<_JournalFormSheet> {
                   decoration: const InputDecoration(
                     hintText: 'Contoh: Membuat halaman profil',
                   ),
-                  validator: (value) => value == null || value.trim().isEmpty
-                      ? 'Judul kegiatan wajib diisi'
-                      : null,
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return 'Judul kegiatan wajib diisi';
+                    }
+                    return null;
+                  },
                 ),
                 const SizedBox(height: 15),
                 const _FormLabel('CERITA KEGIATAN'),
@@ -498,13 +529,15 @@ class _JournalFormSheetState extends State<_JournalFormSheet> {
                   maxLines: 5,
                   textCapitalization: TextCapitalization.sentences,
                   decoration: const InputDecoration(
-                    hintText:
-                        'Tuliskan ringkasan kegiatan dan hal yang kamu pelajari...',
+                    hintText: 'Tuliskan ringkasan kegiatan dan hal yang kamu pelajari...',
                     alignLabelWithHint: true,
                   ),
-                  validator: (value) => value == null || value.trim().length < 8
-                      ? 'Ceritakan kegiatan minimal 8 karakter'
-                      : null,
+                  validator: (value) {
+                    if (value == null || value.trim().length < 8) {
+                      return 'Ceritakan kegiatan minimal 8 karakter';
+                    }
+                    return null;
+                  },
                 ),
                 const SizedBox(height: 15),
                 const _FormLabel('FOTO DOKUMENTASI KEGIATAN *'),
@@ -518,26 +551,26 @@ class _JournalFormSheetState extends State<_JournalFormSheet> {
                     decoration: BoxDecoration(
                       color: _photoError
                           ? const Color(0xFFFDE8E8)
-                          : _selectedPhotoFile != null
-                              ? AppColors.paleGreen
-                              : AppColors.paper,
+                          : _selectedPhotoBytes != null
+                          ? AppColors.paleGreen
+                          : AppColors.paper,
                       borderRadius: BorderRadius.circular(15),
                       border: Border.all(
                         color: _photoError
                             ? Colors.red
-                            : _selectedPhotoFile != null
-                                ? AppColors.green
-                                : AppColors.line,
+                            : _selectedPhotoBytes != null
+                            ? AppColors.green
+                            : AppColors.line,
                         width: 1.5,
                       ),
                     ),
-                    child: _selectedPhotoFile != null
+                    child: _selectedPhotoBytes != null
                         ? Row(
                             children: [
                               ClipRRect(
                                 borderRadius: BorderRadius.circular(10),
-                                child: Image.file(
-                                  _selectedPhotoFile!,
+                                child: Image.memory(
+                                  _selectedPhotoBytes!,
                                   width: 56,
                                   height: 56,
                                   fit: BoxFit.cover,
@@ -550,8 +583,11 @@ class _JournalFormSheetState extends State<_JournalFormSheet> {
                                   children: [
                                     Row(
                                       children: [
-                                        Icon(Icons.check_circle_rounded,
-                                            size: 16, color: AppColors.green),
+                                        Icon(
+                                          Icons.check_circle_rounded,
+                                          size: 16,
+                                          color: AppColors.green,
+                                        ),
                                         SizedBox(width: 4),
                                         Text(
                                           'Foto Terlampir',
@@ -567,13 +603,18 @@ class _JournalFormSheetState extends State<_JournalFormSheet> {
                                     Text(
                                       'Ketuk untuk mengganti foto',
                                       style: TextStyle(
-                                          fontSize: 11, color: AppColors.muted),
+                                        fontSize: 11,
+                                        color: AppColors.muted,
+                                      ),
                                     ),
                                   ],
                                 ),
                               ),
-                              const Icon(Icons.edit_outlined,
-                                  size: 18, color: AppColors.taupe),
+                              const Icon(
+                                Icons.edit_outlined,
+                                size: 18,
+                                color: AppColors.taupe,
+                              ),
                             ],
                           )
                         : const Padding(
@@ -581,8 +622,11 @@ class _JournalFormSheetState extends State<_JournalFormSheet> {
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Icon(Icons.add_a_photo_outlined,
-                                    color: AppColors.maroon, size: 22),
+                                Icon(
+                                  Icons.add_a_photo_outlined,
+                                  color: AppColors.maroon,
+                                  size: 22,
+                                ),
                                 SizedBox(width: 8),
                                 Text(
                                   'Upload Bukti Foto Kegiatan (Wajib)',
@@ -605,19 +649,22 @@ class _JournalFormSheetState extends State<_JournalFormSheet> {
                   ),
                 ],
                 const SizedBox(height: 18),
-                ElevatedButton.icon(
-                  onPressed: _isSaving ? null : _save,
-                  icon: _isSaving
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Icon(Icons.check_rounded),
-                  label: Text(_isSaving ? 'Mengunggah...' : 'Simpan jurnal'),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: _isSaving ? null : _save,
+                    icon: _isSaving
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.check_rounded),
+                    label: Text(_isSaving ? 'Mengunggah...' : 'Simpan jurnal'),
+                  ),
                 ),
               ],
             ),
@@ -630,6 +677,7 @@ class _JournalFormSheetState extends State<_JournalFormSheet> {
 
 class _FormLabel extends StatelessWidget {
   const _FormLabel(this.text);
+
   final String text;
 
   @override

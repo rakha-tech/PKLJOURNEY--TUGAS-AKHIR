@@ -1,4 +1,5 @@
-import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -73,8 +74,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   }
 
   void _showPhotoCaptureSheet({required bool isCheckIn}) {
-    File? pickedFile;
-    String? previewPath;
+    XFile? pickedFile;
+    Uint8List? previewBytes;
     bool isUploading = false;
     bool photoError = false;
 
@@ -91,9 +92,10 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
               maxWidth: 1280,
             );
             if (xFile == null) return;
+            final bytes = await xFile.readAsBytes();
             setModal(() {
-              pickedFile = File(xFile.path);
-              previewPath = xFile.path;
+              pickedFile = xFile;
+              previewBytes = bytes;
               photoError = false;
             });
           }
@@ -115,9 +117,9 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                 setState(() {
                   _todayRecord = record;
                   if (isCheckIn) {
-                    _previewCheckInPath = previewPath;
+                    _previewCheckInPath = record.checkInPhoto;
                   } else {
-                    _previewCheckOutPath = previewPath;
+                    _previewCheckOutPath = record.checkOutPhoto;
                   }
                   // Update riwayat
                   _records
@@ -125,7 +127,10 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                     ..insert(0, record);
                 });
                 widget.onAttendanceAction?.call();
-                _showSuccessSheet(isCheckIn: isCheckIn, previewPath: previewPath);
+                _showSuccessSheet(
+                  isCheckIn: isCheckIn,
+                  previewBytes: previewBytes,
+                );
               }
             } catch (e) {
               setModal(() => isUploading = false);
@@ -168,8 +173,9 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                       children: [
                         CircleAvatar(
                           radius: 20,
-                          backgroundColor:
-                              isCheckIn ? AppColors.paleGreen : AppColors.cream,
+                          backgroundColor: isCheckIn
+                              ? AppColors.paleGreen
+                              : AppColors.cream,
                           child: Icon(
                             isCheckIn
                                 ? Icons.camera_alt_rounded
@@ -201,7 +207,9 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                                     ? 'Upload foto kehadiran saat tiba di tempat industri.'
                                     : 'Upload foto bukti selesai kerja sebelum pulang.',
                                 style: const TextStyle(
-                                    fontSize: 11, color: AppColors.muted),
+                                  fontSize: 11,
+                                  color: AppColors.muted,
+                                ),
                               ),
                             ],
                           ),
@@ -211,7 +219,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                     const SizedBox(height: 20),
 
                     // Kotak upload / preview foto
-                    if (previewPath == null) ...[
+                    if (previewBytes == null) ...[
                       Container(
                         width: double.infinity,
                         padding: const EdgeInsets.all(20),
@@ -291,12 +299,14 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                                       onPressed: () =>
                                           pickImage(ImageSource.camera),
                                       icon: const Icon(
-                                          Icons.camera_alt_rounded,
-                                          size: 18),
+                                        Icons.camera_alt_rounded,
+                                        size: 18,
+                                      ),
                                       label: const Text('Buka Kamera'),
                                       style: ElevatedButton.styleFrom(
                                         padding: const EdgeInsets.symmetric(
-                                            vertical: 12),
+                                          vertical: 12,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -306,14 +316,17 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                                       onPressed: () =>
                                           pickImage(ImageSource.gallery),
                                       icon: const Icon(
-                                          Icons.photo_library_rounded,
-                                          size: 18),
+                                        Icons.photo_library_rounded,
+                                        size: 18,
+                                      ),
                                       label: const Text('Pilih Galeri'),
                                       style: OutlinedButton.styleFrom(
                                         padding: const EdgeInsets.symmetric(
-                                            vertical: 12),
+                                          vertical: 12,
+                                        ),
                                         side: const BorderSide(
-                                            color: AppColors.line),
+                                          color: AppColors.line,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -328,8 +341,10 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                         width: double.infinity,
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(16),
-                          border:
-                              Border.all(color: AppColors.green, width: 1.5),
+                          border: Border.all(
+                            color: AppColors.green,
+                            width: 1.5,
+                          ),
                         ),
                         clipBehavior: Clip.hardEdge,
                         child: Column(
@@ -337,8 +352,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                           children: [
                             Stack(
                               children: [
-                                Image.file(
-                                  File(previewPath!),
+                                Image.memory(
+                                  previewBytes!,
                                   height: 200,
                                   width: double.infinity,
                                   fit: BoxFit.cover,
@@ -348,7 +363,9 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                                   right: 10,
                                   child: Container(
                                     padding: const EdgeInsets.symmetric(
-                                        horizontal: 10, vertical: 5),
+                                      horizontal: 10,
+                                      vertical: 5,
+                                    ),
                                     decoration: BoxDecoration(
                                       color: AppColors.green,
                                       borderRadius: BorderRadius.circular(20),
@@ -356,8 +373,11 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                                     child: const Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        Icon(Icons.check_circle_rounded,
-                                            color: Colors.white, size: 14),
+                                        Icon(
+                                          Icons.check_circle_rounded,
+                                          color: Colors.white,
+                                          size: 14,
+                                        ),
                                         SizedBox(width: 4),
                                         Text(
                                           'Foto Siap Diupload',
@@ -375,26 +395,36 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                             ),
                             Padding(
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 14, vertical: 10),
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
                               child: Row(
                                 children: [
-                                  const Icon(Icons.image_rounded,
-                                      size: 20, color: AppColors.taupe),
+                                  const Icon(
+                                    Icons.image_rounded,
+                                    size: 20,
+                                    color: AppColors.taupe,
+                                  ),
                                   const SizedBox(width: 8),
                                   const Expanded(
                                     child: Text(
                                       'Foto dipilih. Ketuk konfirmasi untuk menyimpan.',
                                       style: TextStyle(
-                                          fontSize: 11, color: AppColors.muted),
+                                        fontSize: 11,
+                                        color: AppColors.muted,
+                                      ),
                                     ),
                                   ),
                                   TextButton.icon(
                                     onPressed: () => setModal(() {
                                       pickedFile = null;
-                                      previewPath = null;
+                                      previewBytes = null;
                                     }),
-                                    icon: const Icon(Icons.refresh_rounded,
-                                        size: 15, color: AppColors.maroon),
+                                    icon: const Icon(
+                                      Icons.refresh_rounded,
+                                      size: 15,
+                                      color: AppColors.maroon,
+                                    ),
                                     label: const Text(
                                       'Ganti',
                                       style: TextStyle(
@@ -424,13 +454,17 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                                 color: Colors.white,
                               ),
                             )
-                          : Icon(isCheckIn
-                              ? Icons.check_circle_rounded
-                              : Icons.logout_rounded),
-                      label: Text(isCheckIn
-                          ? 'Konfirmasi & Catat Masuk'
-                          : 'Konfirmasi & Catat Pulang'),
-                      style: (previewPath == null && !isUploading)
+                          : Icon(
+                              isCheckIn
+                                  ? Icons.check_circle_rounded
+                                  : Icons.logout_rounded,
+                            ),
+                      label: Text(
+                        isCheckIn
+                            ? 'Konfirmasi & Catat Masuk'
+                            : 'Konfirmasi & Catat Pulang',
+                      ),
+                      style: (previewBytes == null && !isUploading)
                           ? ElevatedButton.styleFrom(
                               backgroundColor: AppColors.line,
                               foregroundColor: AppColors.muted,
@@ -447,10 +481,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     );
   }
 
-  void _showSuccessSheet({
-    required bool isCheckIn,
-    String? previewPath,
-  }) {
+  void _showSuccessSheet({required bool isCheckIn, Uint8List? previewBytes}) {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
@@ -504,14 +535,17 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                 'Kehadiranmu tercatat dan menunggu konfirmasi dari Pembimbing IDUKA (${widget.idukaMentorName}).',
                 textAlign: TextAlign.center,
                 style: const TextStyle(
-                    color: AppColors.muted, fontSize: 12, height: 1.5),
+                  color: AppColors.muted,
+                  fontSize: 12,
+                  height: 1.5,
+                ),
               ),
-              if (previewPath != null) ...[
+              if (previewBytes != null) ...[
                 const SizedBox(height: 16),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(14),
-                  child: Image.file(
-                    File(previewPath),
+                  child: Image.memory(
+                    previewBytes!,
                     height: 120,
                     width: double.infinity,
                     fit: BoxFit.cover,
@@ -528,16 +562,24 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.access_time_rounded,
-                        size: 16, color: AppColors.maroon),
+                    const Icon(
+                      Icons.access_time_rounded,
+                      size: 16,
+                      color: AppColors.maroon,
+                    ),
                     const SizedBox(width: 8),
-                    const Text('Waktu Tercatat:',
-                        style:
-                            TextStyle(fontSize: 12, color: AppColors.muted)),
+                    const Text(
+                      'Waktu Tercatat:',
+                      style: TextStyle(fontSize: 12, color: AppColors.muted),
+                    ),
                     const Spacer(),
-                    Text('${currentTimeLabel()} WIB',
-                        style: const TextStyle(
-                            fontSize: 13, fontWeight: FontWeight.w800)),
+                    Text(
+                      '${currentTimeLabel()} WIB',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -587,20 +629,26 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                 const SizedBox(height: 18),
                 Row(
                   children: [
-                    const Icon(Icons.event_note_rounded,
-                        color: AppColors.maroon, size: 22),
+                    const Icon(
+                      Icons.event_note_rounded,
+                      color: AppColors.maroon,
+                      size: 22,
+                    ),
                     const SizedBox(width: 8),
-                    Text('Detail Presensi Harian',
-                        style: Theme.of(context).textTheme.headlineSmall),
+                    Text(
+                      'Detail Presensi Harian',
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
                   ],
                 ),
                 const SizedBox(height: 4),
                 Text(
                   _formatDateLong(record.attendanceDate),
                   style: const TextStyle(
-                      color: AppColors.muted,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600),
+                    color: AppColors.muted,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 const SizedBox(height: 18),
 
@@ -611,15 +659,15 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                     color: isApproved
                         ? AppColors.paleGreen
                         : isRejected
-                            ? const Color(0xFFFDE8E8)
-                            : AppColors.paleAmber,
+                        ? const Color(0xFFFDE8E8)
+                        : AppColors.paleAmber,
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(
                       color: isApproved
                           ? AppColors.green.withOpacity(0.3)
                           : isRejected
-                              ? Colors.red.withOpacity(0.3)
-                              : AppColors.amber.withOpacity(0.3),
+                          ? Colors.red.withOpacity(0.3)
+                          : AppColors.amber.withOpacity(0.3),
                     ),
                   ),
                   child: Row(
@@ -629,14 +677,14 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                         backgroundColor: isApproved
                             ? AppColors.green
                             : isRejected
-                                ? Colors.red.shade400
-                                : AppColors.amber,
+                            ? Colors.red.shade400
+                            : AppColors.amber,
                         child: Icon(
                           isApproved
                               ? Icons.check_circle_rounded
                               : isRejected
-                                  ? Icons.cancel_rounded
-                                  : Icons.hourglass_top_rounded,
+                              ? Icons.cancel_rounded
+                              : Icons.hourglass_top_rounded,
                           color: Colors.white,
                           size: 18,
                         ),
@@ -654,8 +702,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                                 color: isApproved
                                     ? AppColors.green
                                     : isRejected
-                                        ? Colors.red.shade700
-                                        : AppColors.amber,
+                                    ? Colors.red.shade700
+                                    : AppColors.amber,
                               ),
                             ),
                             if (record.rejectionNote != null) ...[
@@ -663,7 +711,9 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                               Text(
                                 'Catatan: ${record.rejectionNote}',
                                 style: const TextStyle(
-                                    fontSize: 11, color: AppColors.taupe),
+                                  fontSize: 11,
+                                  color: AppColors.taupe,
+                                ),
                               ),
                             ],
                           ],
@@ -697,18 +747,27 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                     children: [
                       Row(
                         children: [
-                          const Icon(Icons.login_rounded,
-                              size: 16, color: AppColors.green),
+                          const Icon(
+                            Icons.login_rounded,
+                            size: 16,
+                            color: AppColors.green,
+                          ),
                           const SizedBox(width: 6),
-                          const Text('Waktu Masuk: ',
-                              style: TextStyle(
-                                  fontSize: 12, color: AppColors.muted)),
+                          const Text(
+                            'Waktu Masuk: ',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppColors.muted,
+                            ),
+                          ),
                           Text(
                             record.checkIn != null
                                 ? '${_formatTime(record.checkIn)} WIB'
                                 : 'Belum presensi',
                             style: const TextStyle(
-                                fontSize: 12, fontWeight: FontWeight.w800),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ],
                       ),
@@ -748,18 +807,27 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                     children: [
                       Row(
                         children: [
-                          const Icon(Icons.logout_rounded,
-                              size: 16, color: AppColors.maroon),
+                          const Icon(
+                            Icons.logout_rounded,
+                            size: 16,
+                            color: AppColors.maroon,
+                          ),
                           const SizedBox(width: 6),
-                          const Text('Waktu Pulang: ',
-                              style: TextStyle(
-                                  fontSize: 12, color: AppColors.muted)),
+                          const Text(
+                            'Waktu Pulang: ',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppColors.muted,
+                            ),
+                          ),
                           Text(
                             record.checkOut != null
                                 ? '${_formatTime(record.checkOut)} WIB'
                                 : 'Belum presensi pulang',
                             style: const TextStyle(
-                                fontSize: 12, fontWeight: FontWeight.w800),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ],
                       ),
@@ -789,11 +857,27 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
 
   String _formatDateLong(DateTime d) {
     const days = [
-      'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'
+      'Senin',
+      'Selasa',
+      'Rabu',
+      'Kamis',
+      'Jumat',
+      'Sabtu',
+      'Minggu',
     ];
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
     ];
     final weekday = days[(d.weekday - 1) % 7];
     return '$weekday, ${d.day} ${months[d.month - 1]} ${d.year}';
@@ -804,16 +888,17 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final statusLabel = _isComplete
         ? 'Presensi Lengkap'
         : _hasCheckedIn
-            ? 'Sedang Praktik'
-            : 'Belum Presensi';
+        ? 'Sedang Praktik'
+        : 'Belum Presensi';
     final statusColor = _isComplete
         ? AppColors.green
         : _hasCheckedIn
-            ? AppColors.amber
-            : AppColors.maroon;
+        ? AppColors.amber
+        : AppColors.maroon;
 
     // Foto yang ditampilkan di banner
-    final bannerPhoto = _previewCheckOutPath ??
+    final bannerPhoto =
+        _previewCheckOutPath ??
         _todayRecord?.checkOutPhoto ??
         _previewCheckInPath ??
         _todayRecord?.checkInPhoto;
@@ -821,7 +906,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     return SafeArea(
       child: _isLoading
           ? const Center(
-              child: CircularProgressIndicator(color: AppColors.maroon))
+              child: CircularProgressIndicator(color: AppColors.maroon),
+            )
           : RefreshIndicator(
               onRefresh: _loadData,
               color: AppColors.maroon,
@@ -830,8 +916,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                 children: [
                   PageHeading(
                     title: 'Presensi PKL',
-                    subtitle:
-                        'Upload foto kehadiran untuk konfirmasi Pembimbing IDUKA.',
+                    subtitle: 'Upload foto kehadiran untuk konfirmasi Pembimbing IDUKA.',
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -840,8 +925,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                           color: _isComplete
                               ? AppColors.paleGreen
                               : _hasCheckedIn
-                                  ? AppColors.paleAmber
-                                  : AppColors.cream,
+                              ? AppColors.paleAmber
+                              : AppColors.cream,
                           textColor: statusColor,
                           icon: _isComplete
                               ? Icons.check_circle_outline_rounded
@@ -908,12 +993,16 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                       color: AppColors.paleGreen,
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
-                          color: AppColors.green.withOpacity(0.2)),
+                        color: AppColors.green.withOpacity(0.2),
+                      ),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.verified_user_rounded,
-                            color: AppColors.green, size: 22),
+                        const Icon(
+                          Icons.verified_user_rounded,
+                          color: AppColors.green,
+                          size: 22,
+                        ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
@@ -942,8 +1031,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                         ClipRRect(
                           borderRadius: BorderRadius.circular(14),
                           child: bannerPhoto != null
-                              ? _buildPhotoWidget(bannerPhoto,
-                                  height: 170)
+                              ? _buildPhotoWidget(bannerPhoto, height: 170)
                               : Container(
                                   height: 170,
                                   color: AppColors.cream,
@@ -951,14 +1039,19 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                                     child: Column(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        Icon(Icons.camera_alt_outlined,
-                                            size: 48,
-                                            color: AppColors.maroon),
+                                        Icon(
+                                          Icons.camera_alt_outlined,
+                                          size: 48,
+                                          color: AppColors.maroon,
+                                        ),
                                         SizedBox(height: 8),
-                                        Text('Belum ada foto hari ini',
-                                            style: TextStyle(
-                                                color: AppColors.muted,
-                                                fontSize: 12)),
+                                        Text(
+                                          'Belum ada foto hari ini',
+                                          style: TextStyle(
+                                            color: AppColors.muted,
+                                            fontSize: 12,
+                                          ),
+                                        ),
                                       ],
                                     ),
                                   ),
@@ -987,7 +1080,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                                 height: 40,
                                 color: AppColors.line,
                                 margin: const EdgeInsets.symmetric(
-                                    horizontal: 14),
+                                  horizontal: 14,
+                                ),
                               ),
                               Expanded(
                                 child: _TimeBlock(
@@ -1006,15 +1100,15 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                             _isComplete
                                 ? Icons.check_circle_rounded
                                 : _hasCheckedIn
-                                    ? Icons.logout_rounded
-                                    : Icons.camera_alt_rounded,
+                                ? Icons.logout_rounded
+                                : Icons.camera_alt_rounded,
                           ),
                           label: Text(
                             _isComplete
                                 ? 'Presensi Hari Ini Selesai'
                                 : _hasCheckedIn
-                                    ? 'Ambil Foto & Catat Pulang'
-                                    : 'Ambil Foto & Catat Masuk',
+                                ? 'Ambil Foto & Catat Pulang'
+                                : 'Ambil Foto & Catat Masuk',
                           ),
                           style: _isComplete
                               ? ElevatedButton.styleFrom(
@@ -1047,20 +1141,24 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                           )
                         : Column(
                             children: [
-                              for (var i = 0;
-                                  i < _records.length && i < 14;
-                                  i++) ...[
+                              for (
+                                var i = 0;
+                                i < _records.length && i < 14;
+                                i++
+                              ) ...[
                                 if (i > 0)
                                   const Divider(
-                                      height: 1,
-                                      indent: 16,
-                                      endIndent: 16),
+                                    height: 1,
+                                    indent: 16,
+                                    endIndent: 16,
+                                  ),
                                 InkWell(
                                   onTap: () =>
                                       _showAttendanceDetail(_records[i]),
                                   borderRadius: BorderRadius.circular(16),
                                   child: _AttendanceHistoryRow(
-                                      record: _records[i]),
+                                    record: _records[i],
+                                  ),
                                 ),
                               ],
                             ],
@@ -1073,16 +1171,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   }
 
   Widget _buildPhotoWidget(String src, {required double height}) {
-    // Jika src adalah path lokal (dari image_picker), gunakan Image.file
-    if (src.startsWith('/')) {
-      return Image.file(
-        File(src),
-        height: height,
-        width: double.infinity,
-        fit: BoxFit.cover,
-      );
-    }
-    // Jika URL (dari Supabase Storage signed URL), gunakan Image.network
+    // Foto tersimpan ditampilkan dari URL Supabase agar kompatibel dengan Web.
     return Image.network(
       src,
       height: height,
@@ -1092,8 +1181,11 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         height: height,
         color: AppColors.cream,
         child: const Center(
-          child: Icon(Icons.image_not_supported_outlined,
-              size: 40, color: AppColors.muted),
+          child: Icon(
+            Icons.image_not_supported_outlined,
+            size: 40,
+            color: AppColors.muted,
+          ),
         ),
       ),
     );
@@ -1138,8 +1230,11 @@ class _TimeBlock extends StatelessWidget {
             ),
             if (complete) ...[
               const SizedBox(width: 5),
-              const Icon(Icons.check_circle_rounded,
-                  color: AppColors.green, size: 15),
+              const Icon(
+                Icons.check_circle_rounded,
+                color: AppColors.green,
+                size: 15,
+              ),
             ],
           ],
         ),
@@ -1160,8 +1255,18 @@ class _AttendanceHistoryRow extends StatelessWidget {
 
   String _fmtDate(DateTime d) {
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
     ];
     return '${d.day} ${months[d.month - 1]}';
   }
@@ -1194,13 +1299,17 @@ class _AttendanceHistoryRow extends StatelessWidget {
                     Text(
                       'Masuk: ${_fmt(record.checkIn)}',
                       style: const TextStyle(
-                          fontSize: 11, fontWeight: FontWeight.w700),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                     const SizedBox(width: 10),
                     Text(
                       'Pulang: ${_fmt(record.checkOut)}',
                       style: const TextStyle(
-                          fontSize: 11, color: AppColors.muted),
+                        fontSize: 11,
+                        color: AppColors.muted,
+                      ),
                     ),
                   ],
                 ),
@@ -1216,8 +1325,11 @@ class _AttendanceHistoryRow extends StatelessWidget {
               ],
             ),
           ),
-          const Icon(Icons.chevron_right_rounded,
-              color: AppColors.muted, size: 19),
+          const Icon(
+            Icons.chevron_right_rounded,
+            color: AppColors.muted,
+            size: 19,
+          ),
         ],
       ),
     );
