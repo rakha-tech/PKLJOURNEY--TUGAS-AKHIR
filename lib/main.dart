@@ -227,6 +227,14 @@ class _RoleShellState extends State<_RoleShell> {
         ];
       case AppRole.mentor:
         return [
+          teacher_dash.TeacherDashboardScreen(
+            teacherName: widget.user.fullName,
+            isMentor: true,
+            onOpenStudents: () => _goToTab(1),
+            onOpenAttendance: () => _goToTab(2),
+            onOpenReviews: () => _goToTab(3),
+          ),
+          const teacher_students.TeacherStudentsScreen(isMentor: true),
           teacher_att.TeacherAttendanceScreen(
             isIduka: true,
             idukaName: widget.user.fullName,
@@ -315,6 +323,16 @@ class _RoleShellState extends State<_RoleShell> {
           ),
         ],
       AppRole.mentor => const [
+          BottomNavigationBarItem(
+            icon: Icon(Icons.home_outlined),
+            activeIcon: Icon(Icons.home_rounded),
+            label: 'Beranda',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.groups_outlined),
+            activeIcon: Icon(Icons.groups_rounded),
+            label: 'Murid',
+          ),
           BottomNavigationBarItem(
             icon: Icon(Icons.fact_check_outlined),
             activeIcon: Icon(Icons.fact_check_rounded),
