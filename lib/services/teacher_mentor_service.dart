@@ -14,6 +14,8 @@ class SupervisedStudent {
     required this.student,
     required this.companyName,
     this.companyAddress,
+    this.latitude,
+    this.longitude,
     this.teacher,
     this.mentor,
   });
@@ -21,8 +23,12 @@ class SupervisedStudent {
   final AppUser student;
   final String companyName;
   final String? companyAddress;
+  final double? latitude;
+  final double? longitude;
   final AppUser? teacher;
   final AppUser? mentor;
+
+  bool get hasCoordinates => latitude != null && longitude != null;
 
   factory SupervisedStudent.fromMap(Map<String, dynamic> map) {
     final placement = map['placements'] as Map<String, dynamic>? ?? {};
@@ -34,6 +40,8 @@ class SupervisedStudent {
       student: AppUser.fromMap(studentMap),
       companyName: placement['company_name'] as String? ?? '-',
       companyAddress: placement['company_address'] as String?,
+      latitude: (placement['latitude'] as num?)?.toDouble(),
+      longitude: (placement['longitude'] as num?)?.toDouble(),
       teacher: teacherMap != null ? AppUser.fromMap(teacherMap) : null,
       mentor: mentorMap != null ? AppUser.fromMap(mentorMap) : null,
     );
@@ -45,11 +53,34 @@ class StudentAttendanceItem {
     required this.record,
     required this.student,
     required this.companyName,
+    this.companyAddress,
+    this.latitude,
+    this.longitude,
+    this.teacher,
+    this.mentor,
   });
 
   final AttendanceRecord record;
   final AppUser student;
   final String companyName;
+  final String? companyAddress;
+  final double? latitude;
+  final double? longitude;
+  final AppUser? teacher;
+  final AppUser? mentor;
+
+  StudentAttendanceItem copyWithRecord(AttendanceRecord newRecord) {
+    return StudentAttendanceItem(
+      record: newRecord,
+      student: student,
+      companyName: companyName,
+      companyAddress: companyAddress,
+      latitude: latitude,
+      longitude: longitude,
+      teacher: teacher,
+      mentor: mentor,
+    );
+  }
 }
 
 class StudentJournalItem {
@@ -77,7 +108,7 @@ class TeacherMentorService {
     final data = await _client
         .from('assign_students')
         .select(
-          'placements(company_name, company_address), '
+          'placements(company_name, company_address, latitude, longitude), '
           'student:users!student_id(*, roles(role_name)), '
           'teacher:users!teacher_id(*, roles(role_name)), '
           'mentor:users!mentor_id(*, roles(role_name))',
@@ -110,6 +141,11 @@ class TeacherMentorService {
         record: record,
         student: info.student,
         companyName: info.companyName,
+        companyAddress: info.companyAddress,
+        latitude: info.latitude,
+        longitude: info.longitude,
+        teacher: info.teacher,
+        mentor: info.mentor,
       );
     }).toList();
   }

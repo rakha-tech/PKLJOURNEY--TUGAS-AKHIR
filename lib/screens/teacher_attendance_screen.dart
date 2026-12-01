@@ -4,6 +4,7 @@ import '../models/attendance_record.dart';
 import '../services/teacher_mentor_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_widgets.dart';
+import '../widgets/company_detail_sheet.dart';
 
 class TeacherAttendanceScreen extends StatefulWidget {
   const TeacherAttendanceScreen({
@@ -70,11 +71,7 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
           (i) => i.record.attendanceId == updated.attendanceId,
         );
         if (idx != -1) {
-          _items[idx] = StudentAttendanceItem(
-            record: updated,
-            student: item.student,
-            companyName: item.companyName,
-          );
+          _items[idx] = item.copyWithRecord(updated);
         }
       });
       ScaffoldMessenger.of(context).showSnackBar(
@@ -149,11 +146,7 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
           (i) => i.record.attendanceId == updated.attendanceId,
         );
         if (idx != -1) {
-          _items[idx] = StudentAttendanceItem(
-            record: updated,
-            student: item.student,
-            companyName: item.companyName,
-          );
+          _items[idx] = item.copyWithRecord(updated);
         }
       });
       ScaffoldMessenger.of(context).showSnackBar(
@@ -315,14 +308,67 @@ class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
                                     ),
                                   ),
                                   const SizedBox(height: 2),
-                                  Text(
-                                    '${rec.shortWeekday}, ${rec.shortDate} • ${item.companyName}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: AppColors.muted,
-                                      fontSize: 11,
-                                    ),
+                                  Row(
+                                    children: [
+                                      Text(
+                                        '${rec.shortWeekday}, ${rec.shortDate} • ',
+                                        style: const TextStyle(
+                                          color: AppColors.muted,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                      Flexible(
+                                        child: InkWell(
+                                          onTap: () => showCompanyDetailSheet(
+                                            context,
+                                            companyName: item.companyName,
+                                            companyAddress: item.companyAddress,
+                                            latitude: item.latitude,
+                                            longitude: item.longitude,
+                                            supervisors: [
+                                              if (item.mentor != null)
+                                                CompanySupervisorInfo(
+                                                  title: 'Mentor IDUKA',
+                                                  name: item.mentor!.fullName,
+                                                  subtitle: item.mentor!.phone
+                                                              ?.isNotEmpty ==
+                                                          true
+                                                      ? '${item.mentor!.phone} • ${item.mentor!.email}'
+                                                      : item.mentor!.email,
+                                                  accentColor: AppColors.maroon,
+                                                  bgColor: AppColors.cream,
+                                                ),
+                                              if (item.teacher != null)
+                                                CompanySupervisorInfo(
+                                                  title: 'Guru Pembimbing',
+                                                  name: item.teacher!.fullName,
+                                                  subtitle: item.teacher!.phone
+                                                              ?.isNotEmpty ==
+                                                          true
+                                                      ? '${item.teacher!.phone} • ${item.teacher!.email}'
+                                                      : item.teacher!.email,
+                                                  accentColor: AppColors.green,
+                                                  bgColor: AppColors.paleGreen,
+                                                ),
+                                            ],
+                                          ),
+                                          borderRadius:
+                                              BorderRadius.circular(4),
+                                          child: Text(
+                                            item.companyName,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              color: AppColors.maroon,
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                              decoration:
+                                                  TextDecoration.underline,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ],
                               ),
