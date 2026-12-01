@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../models/attendance_record.dart';
 import '../models/journal_entry.dart';
 import '../services/attendance_service.dart';
 import '../services/journal_service.dart';
+import '../services/location_service.dart';
 import '../services/student_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_widgets.dart';
@@ -232,6 +235,358 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
+  bool _isPlacementSheetOpen = false;
+
+  void _showPlacementDetailSheet(BuildContext context) {
+    final assignment = _assignment;
+    if (assignment == null || _isPlacementSheetOpen) return;
+    _isPlacementSheetOpen = true;
+
+    final hasAddress = assignment.companyAddress != null &&
+        assignment.companyAddress!.trim().isNotEmpty;
+
+    showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      isDismissible: true,
+      enableDrag: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.88,
+        ),
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.line,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: AppColors.cream,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const Icon(
+                      Icons.business_rounded,
+                      color: AppColors.maroon,
+                      size: 24,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          assignment.companyName,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.ink,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        const InfoPill(
+                          label: 'TEMPAT PRAKTIK PKL',
+                          color: AppColors.paleGreen,
+                          textColor: AppColors.green,
+                          icon: Icons.verified_rounded,
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(sheetContext).pop(),
+                    tooltip: 'Tutup',
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      color: AppColors.muted,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Alamat & Lokasi
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: AppColors.paper,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: AppColors.line),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'ALAMAT PERUSAHAAN',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.8,
+                                color: AppColors.taupe,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Icon(
+                                  Icons.location_on_outlined,
+                                  size: 17,
+                                  color: AppColors.maroon,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    hasAddress
+                                        ? assignment.companyAddress!.trim()
+                                        : 'Alamat perusahaan belum ditambahkan oleh Admin.',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      height: 1.45,
+                                      color: hasAddress
+                                          ? AppColors.ink
+                                          : AppColors.muted,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 14),
+                            const Text(
+                              'TITIK LOKASI PRESENSI',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.8,
+                                color: AppColors.taupe,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            if (assignment.hasCoordinates) ...[
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child: SizedBox(
+                                  height: 165,
+                                  width: double.infinity,
+                                  child: IgnorePointer(
+                                    child: FlutterMap(
+                                      options: MapOptions(
+                                        initialCenter: LatLng(
+                                          assignment.latitude!,
+                                          assignment.longitude!,
+                                        ),
+                                        initialZoom: 18,
+                                        interactionOptions:
+                                            const InteractionOptions(
+                                          flags: InteractiveFlag.none,
+                                        ),
+                                      ),
+                                      children: [
+                                        TileLayer(
+                                          urlTemplate:
+                                              'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                                          userAgentPackageName:
+                                              'com.example.pkljourney',
+                                        ),
+                                        CircleLayer(
+                                          circles: [
+                                            CircleMarker(
+                                              point: LatLng(
+                                                assignment.latitude!,
+                                                assignment.longitude!,
+                                              ),
+                                              radius: LocationService
+                                                  .maxAttendanceRadiusMeters,
+                                              useRadiusInMeter: true,
+                                              color: AppColors.maroon
+                                                  .withValues(alpha: 0.2),
+                                              borderColor: AppColors.maroon,
+                                              borderStrokeWidth: 2,
+                                            ),
+                                          ],
+                                        ),
+                                        MarkerLayer(
+                                          markers: [
+                                            Marker(
+                                              point: LatLng(
+                                                assignment.latitude!,
+                                                assignment.longitude!,
+                                              ),
+                                              width: 40,
+                                              height: 40,
+                                              alignment: Alignment.topCenter,
+                                              child: const Icon(
+                                                Icons.location_pin,
+                                                color: AppColors.maroon,
+                                                size: 40,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'Koordinat: ${assignment.latitude!.toStringAsFixed(6)}, '
+                                '${assignment.longitude!.toStringAsFixed(6)}',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.ink,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Radius maksimal presensi: ${LocationService.maxAttendanceRadiusMeters.toInt()} meter dari titik ini',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.green,
+                                ),
+                              ),
+                            ] else ...[
+                              const Row(
+                                children: [
+                                  Icon(
+                                    Icons.location_off_outlined,
+                                    size: 16,
+                                    color: AppColors.amber,
+                                  ),
+                                  SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      'Titik lokasi peta belum diatur oleh Admin.',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: AppColors.amber,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+
+                      // Pembimbing
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: AppColors.paper,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: AppColors.line),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'PEMBIMBING PKL',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.8,
+                                color: AppColors.taupe,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            _DetailSupervisorRow(
+                              title: 'Pembimbing IDUKA',
+                              name: assignment.mentorName,
+                              subtitle: assignment.mentorPhone?.isNotEmpty == true
+                                  ? '${assignment.mentorPhone} • ${assignment.mentorEmail}'
+                                  : assignment.mentorEmail,
+                              accentColor: AppColors.maroon,
+                              bgColor: AppColors.cream,
+                              onContact: () {
+                                Navigator.of(sheetContext).pop();
+                                _showContactOptions(
+                                  context,
+                                  name: assignment.mentorName,
+                                  roleTitle: 'Pembimbing IDUKA (Industri)',
+                                  phone: assignment.mentorPhone ?? '',
+                                  email: assignment.mentorEmail,
+                                );
+                              },
+                            ),
+                            const Divider(height: 18),
+                            _DetailSupervisorRow(
+                              title: 'Guru Pembimbing',
+                              name: assignment.teacherName,
+                              subtitle: assignment.teacherPhone?.isNotEmpty ==
+                                      true
+                                  ? '${assignment.teacherPhone} • ${assignment.teacherEmail}'
+                                  : assignment.teacherEmail,
+                              accentColor: AppColors.green,
+                              bgColor: AppColors.paleGreen,
+                              onContact: () {
+                                Navigator.of(sheetContext).pop();
+                                _showContactOptions(
+                                  context,
+                                  name: assignment.teacherName,
+                                  roleTitle: 'Guru Pembimbing Sekolah',
+                                  phone: assignment.teacherPhone ?? '',
+                                  email: assignment.teacherEmail,
+                                );
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              ElevatedButton(
+                onPressed: () => Navigator.of(sheetContext).pop(),
+                child: const Text('Tutup'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ).whenComplete(() {
+      _isPlacementSheetOpen = false;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final hasCheckedIn = _todayRecord?.checkIn != null;
@@ -328,31 +683,52 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ),
                       if (_assignment != null) ...[
                         const SizedBox(height: 16),
-                        Row(
-                          children: [
-                            const CircleAvatar(
-                              radius: 16,
-                              backgroundColor: AppColors.cream,
-                              child: Icon(
-                                Icons.business_rounded,
-                                color: AppColors.maroon,
-                                size: 17,
+                        Material(
+                          color: Colors.white.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(14),
+                          child: InkWell(
+                            onTap: () => _showPlacementDetailSheet(context),
+                            borderRadius: BorderRadius.circular(14),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                              child: Row(
+                                children: [
+                                  const CircleAvatar(
+                                    radius: 16,
+                                    backgroundColor: AppColors.cream,
+                                    child: Icon(
+                                      Icons.business_rounded,
+                                      color: AppColors.maroon,
+                                      size: 17,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      _assignment!.companyName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: AppColors.cream,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Icon(
+                                    Icons.arrow_forward_ios_rounded,
+                                    size: 13,
+                                    color:
+                                        AppColors.cream.withValues(alpha: 0.8),
+                                  ),
+                                ],
                               ),
                             ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                _assignment!.companyName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: AppColors.cream,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                       ],
                     ],
@@ -546,6 +922,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             else
               WhiteCard(
                 padding: 16,
+                onTap: () => _showPlacementDetailSheet(context),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -835,6 +1212,86 @@ class _ActionRow extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _DetailSupervisorRow extends StatelessWidget {
+  const _DetailSupervisorRow({
+    required this.title,
+    required this.name,
+    required this.subtitle,
+    required this.accentColor,
+    required this.bgColor,
+    required this.onContact,
+  });
+
+  final String title;
+  final String name;
+  final String subtitle;
+  final Color accentColor;
+  final Color bgColor;
+  final VoidCallback onContact;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: accentColor,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                name,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.ink,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: AppColors.muted,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        InkWell(
+          onTap: onContact,
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: bgColor,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              'Hubungi',
+              style: TextStyle(
+                color: accentColor,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
