@@ -4,6 +4,7 @@ import '../models/attendance_record.dart';
 import '../services/teacher_mentor_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_widgets.dart';
+import '../widgets/company_detail_sheet.dart';
 
 class TeacherDashboardScreen extends StatefulWidget {
   const TeacherDashboardScreen({
@@ -57,6 +58,38 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
     } catch (_) {
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  void _openCompanyDetail(SupervisedStudent s) {
+    showCompanyDetailSheet(
+      context,
+      companyName: s.companyName,
+      companyAddress: s.companyAddress,
+      latitude: s.latitude,
+      longitude: s.longitude,
+      supervisors: [
+        if (s.mentor != null)
+          CompanySupervisorInfo(
+            title: 'Mentor IDUKA',
+            name: s.mentor!.fullName,
+            subtitle: s.mentor!.phone?.isNotEmpty == true
+                ? '${s.mentor!.phone} • ${s.mentor!.email}'
+                : s.mentor!.email,
+            accentColor: AppColors.maroon,
+            bgColor: AppColors.cream,
+          ),
+        if (s.teacher != null)
+          CompanySupervisorInfo(
+            title: 'Guru Pembimbing',
+            name: s.teacher!.fullName,
+            subtitle: s.teacher!.phone?.isNotEmpty == true
+                ? '${s.teacher!.phone} • ${s.teacher!.email}'
+                : s.teacher!.email,
+            accentColor: AppColors.green,
+            bgColor: AppColors.paleGreen,
+          ),
+      ],
+    );
   }
 
   @override
@@ -253,14 +286,43 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
                                       color: AppColors.ink,
                                     ),
                                   ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    s.companyName,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      color: AppColors.muted,
+                                  const SizedBox(height: 3),
+                                  InkWell(
+                                    onTap: () => _openCompanyDetail(s),
+                                    borderRadius: BorderRadius.circular(6),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 2,
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(
+                                            Icons.business_rounded,
+                                            size: 12,
+                                            color: AppColors.maroon,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Flexible(
+                                            child: Text(
+                                              s.companyName,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600,
+                                                color: AppColors.maroon,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          const Icon(
+                                            Icons.info_outline_rounded,
+                                            size: 12,
+                                            color: AppColors.maroon,
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ],

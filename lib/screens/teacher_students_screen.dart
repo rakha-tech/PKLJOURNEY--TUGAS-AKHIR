@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/teacher_mentor_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_widgets.dart';
+import '../widgets/company_detail_sheet.dart';
 
 class TeacherStudentsScreen extends StatefulWidget {
   const TeacherStudentsScreen({
@@ -208,6 +209,52 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
     );
   }
 
+  void _openCompanyDetail(SupervisedStudent item) {
+    showCompanyDetailSheet(
+      context,
+      companyName: item.companyName,
+      companyAddress: item.companyAddress,
+      latitude: item.latitude,
+      longitude: item.longitude,
+      supervisors: [
+        if (item.mentor != null)
+          CompanySupervisorInfo(
+            title: 'Mentor IDUKA',
+            name: item.mentor!.fullName,
+            subtitle: item.mentor!.phone?.isNotEmpty == true
+                ? '${item.mentor!.phone} • ${item.mentor!.email}'
+                : item.mentor!.email,
+            accentColor: AppColors.maroon,
+            bgColor: AppColors.cream,
+            onContact: () => _showContactSheet(
+              context,
+              name: item.mentor!.fullName,
+              subtitle: 'Mentor IDUKA • ${item.companyName}',
+              phone: item.mentor!.phone ?? '',
+              email: item.mentor!.email,
+            ),
+          ),
+        if (item.teacher != null)
+          CompanySupervisorInfo(
+            title: 'Guru Pembimbing',
+            name: item.teacher!.fullName,
+            subtitle: item.teacher!.phone?.isNotEmpty == true
+                ? '${item.teacher!.phone} • ${item.teacher!.email}'
+                : item.teacher!.email,
+            accentColor: AppColors.green,
+            bgColor: AppColors.paleGreen,
+            onContact: () => _showContactSheet(
+              context,
+              name: item.teacher!.fullName,
+              subtitle: 'Guru Pembimbing • ${item.companyName}',
+              phone: item.teacher!.phone ?? '',
+              email: item.teacher!.email,
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return SafeArea(
@@ -313,69 +360,88 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
                           ],
                         ),
                         const SizedBox(height: 12),
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(11),
-                          decoration: BoxDecoration(
-                            color: AppColors.paper,
+                        Material(
+                          color: AppColors.paper,
+                          borderRadius: BorderRadius.circular(12),
+                          child: InkWell(
+                            onTap: () => _openCompanyDetail(item),
                             borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
+                            child: Padding(
+                              padding: const EdgeInsets.all(11),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Icon(
-                                    Icons.business_rounded,
-                                    size: 15,
-                                    color: AppColors.green,
+                                  Row(
+                                    children: [
+                                      const Icon(
+                                        Icons.business_rounded,
+                                        size: 15,
+                                        color: AppColors.green,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          item.companyName,
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppColors.ink,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      const Text(
+                                        'Detail',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.maroon,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 2),
+                                      const Icon(
+                                        Icons.arrow_forward_ios_rounded,
+                                        size: 11,
+                                        color: AppColors.maroon,
+                                      ),
+                                    ],
                                   ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text(
-                                      item.companyName,
+                                  if (item.companyAddress != null &&
+                                      item.companyAddress!.isNotEmpty) ...[
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      item.companyAddress!,
                                       style: const TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.ink,
+                                        fontSize: 11,
+                                        color: AppColors.muted,
                                       ),
                                     ),
-                                  ),
+                                  ],
+                                  if (!widget.isMentor && mentor != null) ...[
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      'Mentor IDUKA: ${mentor.fullName}',
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.maroon,
+                                      ),
+                                    ),
+                                  ] else if (widget.isMentor &&
+                                      item.teacher != null) ...[
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      'Guru Pembimbing: ${item.teacher!.fullName}',
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.maroon,
+                                      ),
+                                    ),
+                                  ],
                                 ],
                               ),
-                              if (item.companyAddress != null &&
-                                  item.companyAddress!.isNotEmpty) ...[
-                                const SizedBox(height: 3),
-                                Text(
-                                  item.companyAddress!,
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    color: AppColors.muted,
-                                  ),
-                                ),
-                              ],
-                              if (!widget.isMentor && mentor != null) ...[
-                                const SizedBox(height: 6),
-                                Text(
-                                  'Mentor IDUKA: ${mentor.fullName}',
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.maroon,
-                                  ),
-                                ),
-                              ] else if (widget.isMentor && item.teacher != null) ...[
-                                const SizedBox(height: 6),
-                                Text(
-                                  'Guru Pembimbing: ${item.teacher!.fullName}',
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.maroon,
-                                  ),
-                                ),
-                              ],
-                            ],
+                            ),
                           ),
                         ),
                         const SizedBox(height: 12),
