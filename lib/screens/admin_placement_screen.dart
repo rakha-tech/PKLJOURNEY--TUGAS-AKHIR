@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../models/app_user.dart';
 import '../services/admin_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_widgets.dart';
+import 'map_location_picker_screen.dart';
 
 enum _MentorshipFilter { all, unassigned, assigned, byTeacher }
 
@@ -161,6 +163,16 @@ class _AdminPlacementScreenState extends State<AdminPlacementScreen> {
         onPlacementCreated: (newPlacement) {
           setState(() {
             _placements.add(newPlacement);
+          });
+        },
+        onPlacementUpdated: (updatedPlacement) {
+          setState(() {
+            final idx = _placements.indexWhere(
+              (p) => p.placementId == updatedPlacement.placementId,
+            );
+            if (idx != -1) {
+              _placements[idx] = updatedPlacement;
+            }
           });
         },
       ),
@@ -779,6 +791,7 @@ class _AssignPlacementSheet extends StatefulWidget {
     required this.placements,
     required this.adminService,
     required this.onPlacementCreated,
+    required this.onPlacementUpdated,
     this.currentAssignment,
   });
 
@@ -789,6 +802,7 @@ class _AssignPlacementSheet extends StatefulWidget {
   final StudentAssignment? currentAssignment;
   final AdminService adminService;
   final ValueChanged<Placement> onPlacementCreated;
+  final ValueChanged<Placement> onPlacementUpdated;
 
   @override
   State<_AssignPlacementSheet> createState() => _AssignPlacementSheetState();
@@ -812,81 +826,266 @@ class _AssignPlacementSheetState extends State<_AssignPlacementSheet> {
         (_placements.isNotEmpty ? _placements.first.placementId : null);
   }
 
-  Future<void> _addNewCompany() async {
-    final nameCtrl = TextEditingController();
-    final addrCtrl = TextEditingController();
-    final formKey = GlobalKey<FormState>();
+  Placement? get _selectedPlacement {
+    if (_placementId == null) return null;
+    final idx = _placements.indexWhere((p) => p.placementId == _placementId);
+    return idx != -1 ? _placements[idx] : null;
+  }
 
-    final created = await showDialog<Placement>(
+  Future<void> _showPlacementFormDialog({Placement? existing}) async {
+    final nameCtrl = TextEditingController(text: existing?.companyName ?? '');
+    final addrCtrl = TextEditingController(
+      text: existing?.companyAddress ?? '',
+    );
+    final formKey = GlobalKey<FormState>();
+    double? pickedLat = existing?.latitude;
+    double? pickedLng = existing?.longitude;
+    bool locationError = false;
+    bool saving = false;
+
+    final savedPlacement = await showDialog<Placement>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
-        title: const Text('Tambah Tempat PKL'),
-        content: Form(
-          key: formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextFormField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Nama Perusahaan',
-                  hintText: 'PT Aksara Digital Nusantara',
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          Future<void> openMapPicker() async {
+            final result = await Navigator.push<LatLng>(
+              dialogCtx,
+              MaterialPageRoute(
+                builder: (_) => MapLocationPickerScreen(
+                  initialLatitude: pickedLat,
+                  initialLongitude: pickedLng,
+                  companyName: nameCtrl.text.trim(),
                 ),
-                validator: (v) => v == null || v.trim().isEmpty
-                    ? 'Nama perusahaan wajib diisi'
-                    : null,
               ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: addrCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Alamat (opsional)',
-                  hintText: 'Jl. Sudirman No. 10, Jakarta',
+            );
+            if (result != null && dialogCtx.mounted) {
+              setDialogState(() {
+                pickedLat = result.latitude;
+                pickedLng = result.longitude;
+                locationError = false;
+              });
+            }
+          }
+
+          return AlertDialog(
+            title: Text(
+              existing == null ? 'Tambah Tempat PKL' : 'Edit Tempat PKL',
+            ),
+            content: SingleChildScrollView(
+              child: Form(
+                key: formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TextFormField(
+                      controller: nameCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Nama Perusahaan',
+                        hintText: 'PT Aksara Digital Nusantara',
+                      ),
+                      validator: (v) => v == null || v.trim().isEmpty
+                          ? 'Nama perusahaan wajib diisi'
+                          : null,
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: addrCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Alamat (opsional)',
+                        hintText: 'Jl. Sudirman No. 10, Jakarta',
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    const Text(
+                      'TITIK LOKASI MAPS (MAKS. RADIUS 5M)',
+                      style: TextStyle(
+                        color: AppColors.taupe,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.7,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: locationError
+                            ? const Color(0xFFFDE8E8)
+                            : (pickedLat != null && pickedLng != null)
+                                ? AppColors.paleGreen
+                                : AppColors.paper,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: locationError
+                              ? Colors.red
+                              : (pickedLat != null && pickedLng != null)
+                                  ? AppColors.green.withValues(alpha: 0.4)
+                                  : AppColors.line,
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (pickedLat != null && pickedLng != null) ...[
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.location_on_rounded,
+                                  size: 16,
+                                  color: AppColors.green,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    '${pickedLat!.toStringAsFixed(6)}, '
+                                    '${pickedLng!.toStringAsFixed(6)}',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.ink,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            const Text(
+                              'Titik koordinat lokasi PKL siap digunakan.',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: AppColors.green,
+                              ),
+                            ),
+                          ] else ...[
+                            Text(
+                              locationError
+                                  ? 'Titik lokasi maps wajib ditentukan!'
+                                  : 'Belum ada titik koordinat lokasi.',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: locationError
+                                    ? FontWeight.w700
+                                    : FontWeight.normal,
+                                color: locationError
+                                    ? Colors.red.shade700
+                                    : AppColors.muted,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 10),
+                          OutlinedButton.icon(
+                            onPressed: saving ? null : openMapPicker,
+                            icon: const Icon(Icons.map_outlined, size: 17),
+                            label: Text(
+                              pickedLat != null
+                                  ? 'Ubah Titik di Maps'
+                                  : 'Pilih Titik di Maps',
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.maroon,
+                              side: const BorderSide(color: AppColors.maroon),
+                              minimumSize: const Size.fromHeight(38),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: saving ? null : () => Navigator.pop(dialogCtx),
+                child: const Text('Batal'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: AppColors.maroon),
+                onPressed: saving
+                    ? null
+                    : () async {
+                        final validForm = formKey.currentState!.validate();
+                        if (pickedLat == null || pickedLng == null) {
+                          setDialogState(() => locationError = true);
+                        }
+                        if (!validForm ||
+                            pickedLat == null ||
+                            pickedLng == null) {
+                          return;
+                        }
+                        setDialogState(() => saving = true);
+                        try {
+                          final p = existing == null
+                              ? await widget.adminService.createPlacement(
+                                  companyName: nameCtrl.text.trim(),
+                                  companyAddress: addrCtrl.text.trim(),
+                                  latitude: pickedLat,
+                                  longitude: pickedLng,
+                                )
+                              : await widget.adminService.updatePlacement(
+                                  placementId: existing.placementId,
+                                  companyName: nameCtrl.text.trim(),
+                                  companyAddress: addrCtrl.text.trim(),
+                                  latitude: pickedLat,
+                                  longitude: pickedLng,
+                                );
+                          if (dialogCtx.mounted) Navigator.pop(dialogCtx, p);
+                        } catch (e) {
+                          setDialogState(() => saving = false);
+                          if (dialogCtx.mounted) {
+                            ScaffoldMessenger.of(dialogCtx).showSnackBar(
+                              SnackBar(
+                                content: Text('Gagal menyimpan tempat PKL: $e'),
+                              ),
+                            );
+                          }
+                        }
+                      },
+                child: saving
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text('Simpan'),
               ),
             ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogCtx),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.maroon),
-            onPressed: () async {
-              if (!formKey.currentState!.validate()) return;
-              try {
-                final p = await widget.adminService.createPlacement(
-                  companyName: nameCtrl.text.trim(),
-                  companyAddress: addrCtrl.text.trim(),
-                );
-                if (dialogCtx.mounted) Navigator.pop(dialogCtx, p);
-              } catch (e) {
-                if (dialogCtx.mounted) {
-                  ScaffoldMessenger.of(dialogCtx).showSnackBar(
-                    SnackBar(content: Text('Gagal menambah tempat PKL: $e')),
-                  );
-                }
-              }
-            },
-            child: const Text('Simpan'),
-          ),
-        ],
+          );
+        },
       ),
     );
 
     nameCtrl.dispose();
     addrCtrl.dispose();
 
-    if (created != null && mounted) {
+    if (savedPlacement != null && mounted) {
       setState(() {
-        _placements.add(created);
-        _placementId = created.placementId;
+        if (existing == null) {
+          _placements.add(savedPlacement);
+        } else {
+          final idx = _placements.indexWhere(
+            (p) => p.placementId == savedPlacement.placementId,
+          );
+          if (idx != -1) {
+            _placements[idx] = savedPlacement;
+          }
+        }
+        _placementId = savedPlacement.placementId;
       });
-      widget.onPlacementCreated(created);
+      if (existing == null) {
+        widget.onPlacementCreated(savedPlacement);
+      } else {
+        widget.onPlacementUpdated(savedPlacement);
+      }
     }
   }
+
+  Future<void> _addNewCompany() => _showPlacementFormDialog();
 
   @override
   Widget build(BuildContext context) {
@@ -1000,7 +1199,7 @@ class _AssignPlacementSheetState extends State<_AssignPlacementSheet> {
                   icon: const Icon(Icons.add_business_outlined),
                   label: const Text('Tambah Tempat PKL Pertama'),
                 )
-              else
+              else ...[
                 DropdownButtonFormField<String>(
                   value: _placementId,
                   items: _placements
@@ -1013,6 +1212,75 @@ class _AssignPlacementSheetState extends State<_AssignPlacementSheet> {
                       .toList(),
                   onChanged: (v) => setState(() => _placementId = v),
                 ),
+                if (_selectedPlacement != null) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 9,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _selectedPlacement!.hasCoordinates
+                          ? AppColors.paleGreen
+                          : AppColors.paleAmber,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: _selectedPlacement!.hasCoordinates
+                            ? AppColors.green.withValues(alpha: 0.25)
+                            : AppColors.amber.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          _selectedPlacement!.hasCoordinates
+                              ? Icons.location_on_rounded
+                              : Icons.location_off_outlined,
+                          size: 16,
+                          color: _selectedPlacement!.hasCoordinates
+                              ? AppColors.green
+                              : AppColors.amber,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _selectedPlacement!.hasCoordinates
+                                ? 'Titik maps: ${_selectedPlacement!.latitude!.toStringAsFixed(5)}, '
+                                    '${_selectedPlacement!.longitude!.toStringAsFixed(5)}'
+                                : 'Titik lokasi maps belum diatur',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: _selectedPlacement!.hasCoordinates
+                                  ? AppColors.green
+                                  : AppColors.amber,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => _showPlacementFormDialog(
+                            existing: _selectedPlacement,
+                          ),
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            minimumSize: const Size(0, 28),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: Text(
+                            _selectedPlacement!.hasCoordinates
+                                ? 'Ubah Lokasi'
+                                : 'Atur Maps',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
 
               const SizedBox(height: 20),
               ElevatedButton.icon(

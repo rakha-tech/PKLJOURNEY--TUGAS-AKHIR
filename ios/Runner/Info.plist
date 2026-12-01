@@ -53,6 +53,8 @@
 	<string>Diperlukan untuk mengambil foto presensi dan jurnal PKL</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Diperlukan untuk memilih foto dari galeri</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Diperlukan untuk menentukan titik lokasi tempat PKL dan memverifikasi jarak presensi maksimal 5 meter</string>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

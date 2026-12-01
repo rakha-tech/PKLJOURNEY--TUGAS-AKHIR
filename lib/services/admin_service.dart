@@ -10,17 +10,25 @@ class Placement {
     required this.placementId,
     required this.companyName,
     this.companyAddress,
+    this.latitude,
+    this.longitude,
   });
 
   final String placementId;
   final String companyName;
   final String? companyAddress;
+  final double? latitude;
+  final double? longitude;
+
+  bool get hasCoordinates => latitude != null && longitude != null;
 
   factory Placement.fromMap(Map<String, dynamic> map) {
     return Placement(
       placementId: map['placement_id'] as String,
       companyName: map['company_name'] as String,
       companyAddress: map['company_address'] as String?,
+      latitude: (map['latitude'] as num?)?.toDouble(),
+      longitude: (map['longitude'] as num?)?.toDouble(),
     );
   }
 }
@@ -138,6 +146,8 @@ class AdminService {
   Future<Placement> createPlacement({
     required String companyName,
     String? companyAddress,
+    double? latitude,
+    double? longitude,
   }) async {
     final data = await _client
         .from('placements')
@@ -145,7 +155,33 @@ class AdminService {
           'company_name': companyName,
           if (companyAddress != null && companyAddress.trim().isNotEmpty)
             'company_address': companyAddress.trim(),
+          'latitude': ?latitude,
+          'longitude': ?longitude,
         })
+        .select()
+        .single();
+    return Placement.fromMap(data);
+  }
+
+  Future<Placement> updatePlacement({
+    required String placementId,
+    required String companyName,
+    String? companyAddress,
+    double? latitude,
+    double? longitude,
+  }) async {
+    final data = await _client
+        .from('placements')
+        .update({
+          'company_name': companyName,
+          'company_address':
+              (companyAddress != null && companyAddress.trim().isNotEmpty)
+                  ? companyAddress.trim()
+                  : null,
+          'latitude': ?latitude,
+          'longitude': ?longitude,
+        })
+        .eq('placement_id', placementId)
         .select()
         .single();
     return Placement.fromMap(data);

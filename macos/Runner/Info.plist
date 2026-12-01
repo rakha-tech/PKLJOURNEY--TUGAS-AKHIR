@@ -28,5 +28,7 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSLocationUsageDescription</key>
+	<string>Diperlukan untuk menentukan titik lokasi tempat PKL dan memverifikasi jarak presensi maksimal 5 meter</string>
 </dict>
 </plist>
