@@ -5,6 +5,8 @@ import 'package:image_picker/image_picker.dart';
 
 import '../models/attendance_record.dart';
 import '../services/attendance_service.dart';
+import '../services/location_service.dart';
+import '../services/student_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_widgets.dart';
 
@@ -24,10 +26,16 @@ class AttendanceScreen extends StatefulWidget {
 
 class _AttendanceScreenState extends State<AttendanceScreen> {
   final _attendanceService = AttendanceService();
+  final _studentService = StudentService();
+  final _locationService = LocationService();
   final _picker = ImagePicker();
 
   bool _isLoading = true;
   AttendanceRecord? _todayRecord;
+  StudentPlacementInfo? _assignment;
+  LocationCheckResult? _locationCheck;
+  bool _checkingLocation = false;
+  String? _locationError;
   final List<AttendanceRecord> _records = [];
 
   // Local preview path setelah ambil foto (sebelum diupload)
@@ -52,24 +60,150 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
     try {
-      final today = await _attendanceService.fetchTodayAttendance();
-      final history = await _attendanceService.fetchMyAttendances();
+      final results = await Future.wait([
+        _attendanceService.fetchTodayAttendance(),
+        _attendanceService.fetchMyAttendances(),
+        _studentService.fetchMyAssignment(),
+      ]);
       if (mounted) {
         setState(() {
-          _todayRecord = today;
+          _todayRecord = results[0] as AttendanceRecord?;
           _records
             ..clear()
-            ..addAll(history);
+            ..addAll(results[1] as List<AttendanceRecord>);
+          _assignment = results[2] as StudentPlacementInfo?;
           _isLoading = false;
         });
+        _refreshLocation();
       }
     } catch (_) {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  void _startAttendanceFlow() {
-    if (_isComplete) return;
+  Future<LocationCheckResult?> _refreshLocation() async {
+    final assignment = _assignment;
+    if (assignment == null || !assignment.hasCoordinates) {
+      if (mounted) {
+        setState(() {
+          _locationCheck = null;
+          _locationError = null;
+          _checkingLocation = false;
+        });
+      }
+      return null;
+    }
+
+    if (mounted) {
+      setState(() {
+        _checkingLocation = true;
+        _locationError = null;
+      });
+    }
+
+    try {
+      final result = await _locationService.verifyProximity(
+        targetLatitude: assignment.latitude!,
+        targetLongitude: assignment.longitude!,
+        maxMeters: LocationService.maxAttendanceRadiusMeters,
+      );
+      if (mounted) {
+        setState(() {
+          _locationCheck = result;
+          _locationError = null;
+          _checkingLocation = false;
+        });
+      }
+      return result;
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _locationCheck = null;
+          _locationError = e.toString().replaceFirst('Exception: ', '');
+          _checkingLocation = false;
+        });
+      }
+      return null;
+    }
+  }
+
+  Future<void> _showLocationBlockedDialog({
+    required String title,
+    required String message,
+  }) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(Icons.location_off_rounded, color: Colors.red.shade700),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                title,
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        ),
+        content: Text(message, style: const TextStyle(fontSize: 13, height: 1.5)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx),
+            child: const Text('Mengerti'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _startAttendanceFlow() async {
+    if (_isComplete || _checkingLocation) return;
+
+    final assignment = _assignment;
+    if (assignment == null) {
+      await _showLocationBlockedDialog(
+        title: 'Penempatan Belum Ada',
+        message:
+            'Kamu belum ditetapkan ke tempat PKL oleh Admin sekolah. Hubungi Admin atau Guru Pembimbing.',
+      );
+      return;
+    }
+
+    if (!assignment.hasCoordinates) {
+      await _showLocationBlockedDialog(
+        title: 'Titik Lokasi Belum Diatur',
+        message:
+            'Titik koordinat maps untuk ${assignment.companyName} belum diatur oleh Admin. '
+            'Presensi membutuhkan titik lokasi PKL.',
+      );
+      return;
+    }
+
+    final result = await _refreshLocation();
+    if (!mounted) return;
+
+    if (result == null) {
+      await _showLocationBlockedDialog(
+        title: 'Lokasi Tidak Terdeteksi',
+        message: _locationError ??
+            'Gagal mendapatkan koordinat GPS Anda. Pastikan GPS aktif dan izin lokasi diberikan.',
+      );
+      return;
+    }
+
+    if (!result.isWithinRadius) {
+      await _showLocationBlockedDialog(
+        title: 'Di Luar Jangkauan Presensi',
+        message:
+            'Jarak kamu saat ini ${result.distanceMeters.toStringAsFixed(1)} meter dari titik lokasi '
+            '${assignment.companyName}.\n\n'
+            'Presensi hanya diperbolehkan maksimal ${LocationService.maxAttendanceRadiusMeters.toInt()} meter dari lokasi PKL.',
+      );
+      return;
+    }
+
     _showPhotoCaptureSheet(isCheckIn: !_hasCheckedIn);
   }
 
@@ -107,6 +241,29 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
             }
             setModal(() => isUploading = true);
             try {
+              // Verifikasi ulang posisi GPS tepat sebelum mengirim presensi.
+              final assignment = _assignment;
+              if (assignment == null || !assignment.hasCoordinates) {
+                throw Exception('Titik lokasi tempat PKL belum tersedia.');
+              }
+              final check = await _locationService.verifyProximity(
+                targetLatitude: assignment.latitude!,
+                targetLongitude: assignment.longitude!,
+                maxMeters: LocationService.maxAttendanceRadiusMeters,
+              );
+              if (mounted) {
+                setState(() {
+                  _locationCheck = check;
+                  _locationError = null;
+                });
+              }
+              if (!check.isWithinRadius) {
+                throw Exception(
+                  'Jarak kamu sekarang ${check.distanceMeters.toStringAsFixed(1)} m dari lokasi PKL '
+                  '(maksimal ${LocationService.maxAttendanceRadiusMeters.toInt()} m).',
+                );
+              }
+
               final AttendanceRecord record = isCheckIn
                   ? await _attendanceService.checkIn(photoFile: pickedFile!)
                   : await _attendanceService.checkOut(photoFile: pickedFile!);
@@ -1018,6 +1175,10 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                       ],
                     ),
                   ),
+                  const SizedBox(height: 14),
+
+                  // Lokasi Presensi (Radius maks 5 meter)
+                  _buildLocationStatusCard(),
                   const SizedBox(height: 20),
 
                   // Foto & Tombol Kehadiran Hari Ini
@@ -1095,20 +1256,33 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                         ),
                         const SizedBox(height: 16),
                         ElevatedButton.icon(
-                          onPressed: _isComplete ? null : _startAttendanceFlow,
-                          icon: Icon(
-                            _isComplete
-                                ? Icons.check_circle_rounded
-                                : _hasCheckedIn
-                                ? Icons.logout_rounded
-                                : Icons.camera_alt_rounded,
-                          ),
+                          onPressed: (_isComplete || _checkingLocation)
+                              ? null
+                              : _startAttendanceFlow,
+                          icon: _checkingLocation
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : Icon(
+                                  _isComplete
+                                      ? Icons.check_circle_rounded
+                                      : _hasCheckedIn
+                                          ? Icons.logout_rounded
+                                          : Icons.camera_alt_rounded,
+                                ),
                           label: Text(
-                            _isComplete
-                                ? 'Presensi Hari Ini Selesai'
-                                : _hasCheckedIn
-                                ? 'Ambil Foto & Catat Pulang'
-                                : 'Ambil Foto & Catat Masuk',
+                            _checkingLocation
+                                ? 'Memeriksa Jarak Lokasi...'
+                                : _isComplete
+                                    ? 'Presensi Hari Ini Selesai'
+                                    : _hasCheckedIn
+                                        ? 'Ambil Foto & Catat Pulang'
+                                        : 'Ambil Foto & Catat Masuk',
                           ),
                           style: _isComplete
                               ? ElevatedButton.styleFrom(
@@ -1167,6 +1341,118 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                 ],
               ),
             ),
+    );
+  }
+
+  Widget _buildLocationStatusCard() {
+    final assignment = _assignment;
+    final check = _locationCheck;
+    final hasCoords = assignment != null && assignment.hasCoordinates;
+
+    Color bg = AppColors.paper;
+    Color border = AppColors.line;
+    Color iconColor = AppColors.maroon;
+    IconData icon = Icons.location_on_outlined;
+    String statusText = 'Menunggu pemeriksaan lokasi GPS...';
+
+    if (assignment == null) {
+      bg = AppColors.paleAmber;
+      border = AppColors.amber.withValues(alpha: 0.35);
+      iconColor = AppColors.amber;
+      icon = Icons.location_off_outlined;
+      statusText = 'Kamu belum ditetapkan ke tempat PKL oleh Admin.';
+    } else if (!hasCoords) {
+      bg = AppColors.paleAmber;
+      border = AppColors.amber.withValues(alpha: 0.35);
+      iconColor = AppColors.amber;
+      icon = Icons.location_off_outlined;
+      statusText =
+          'Titik koordinat ${assignment.companyName} belum diatur oleh Admin.';
+    } else if (_checkingLocation) {
+      statusText = 'Memeriksa jarak GPS terhadap ${assignment.companyName}...';
+    } else if (_locationError != null) {
+      bg = const Color(0xFFFDE8E8);
+      border = Colors.red.withValues(alpha: 0.35);
+      iconColor = Colors.red.shade700;
+      icon = Icons.gps_off_rounded;
+      statusText = _locationError!;
+    } else if (check != null) {
+      final dist = check.distanceMeters.toStringAsFixed(1);
+      final maxRadius = LocationService.maxAttendanceRadiusMeters.toInt();
+      if (check.isWithinRadius) {
+        bg = AppColors.paleGreen;
+        border = AppColors.green.withValues(alpha: 0.3);
+        iconColor = AppColors.green;
+        icon = Icons.my_location_rounded;
+        statusText =
+            'Dalam radius PKL ($dist m dari titik lokasi • maks. $maxRadius m)';
+      } else {
+        bg = const Color(0xFFFDE8E8);
+        border = Colors.red.withValues(alpha: 0.35);
+        iconColor = Colors.red.shade700;
+        icon = Icons.location_off_rounded;
+        statusText =
+            'Di luar radius presensi ($dist m • maks. $maxRadius m dari lokasi PKL)';
+      }
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: border),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: iconColor, size: 22),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  assignment != null
+                      ? 'Lokasi PKL: ${assignment.companyName}'
+                      : 'Lokasi Presensi PKL',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.ink,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  statusText,
+                  style: TextStyle(
+                    color: iconColor == AppColors.maroon
+                        ? AppColors.muted
+                        : iconColor,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (hasCoords)
+            IconButton(
+              onPressed: _checkingLocation ? null : _refreshLocation,
+              tooltip: 'Perbarui lokasi GPS',
+              icon: _checkingLocation
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppColors.maroon,
+                      ),
+                    )
+                  : Icon(Icons.refresh_rounded, color: iconColor, size: 20),
+            ),
+        ],
+      ),
     );
   }
 
