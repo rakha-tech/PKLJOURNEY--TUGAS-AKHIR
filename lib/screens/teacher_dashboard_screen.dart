@@ -150,7 +150,9 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
                       ),
                       const Spacer(),
                       InfoPill(
-                        label: widget.isMentor ? 'MENTOR IDUKA' : 'GURU PEMBIMBING',
+                        label: widget.isMentor
+                            ? 'MENTOR IDUKA'
+                            : 'GURU PEMBIMBING',
                         color: const Color(0x33FFFFFF),
                         textColor: Colors.white,
                       ),
@@ -184,6 +186,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
                           label: 'Murid Bimbingan',
                           value: _isLoading ? '-' : '${_students.length}',
                           icon: Icons.groups_outlined,
+                          onTap: widget.onOpenStudents,
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -192,6 +195,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
                           label: 'Presensi Hari Ini',
                           value: _isLoading ? '-' : '$todayAttendances',
                           icon: Icons.fact_check_outlined,
+                          onTap: widget.onOpenAttendance,
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -200,6 +204,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
                           label: 'Jurnal Pending',
                           value: _isLoading ? '-' : '$pendingJournals',
                           icon: Icons.rate_review_outlined,
+                          onTap: widget.onOpenReviews,
                         ),
                       ),
                     ],
@@ -238,7 +243,8 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
                     iconColor: AppColors.amber,
                     iconBg: AppColors.paleAmber,
                     title: 'Jurnal Kegiatan Siswa',
-                    subtitle: '${_journals.length} jurnal ($pendingJournals menunggu review)',
+                    subtitle:
+                        '${_journals.length} jurnal ($pendingJournals menunggu review)',
                     onTap: widget.onOpenReviews,
                   ),
                 ],
@@ -252,7 +258,9 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
                 action: 'Lihat Semua',
                 onAction: widget.onOpenStudents,
               ),
-              ..._students.take(3).map(
+              ..._students
+                  .take(3)
+                  .map(
                     (s) => Padding(
                       padding: const EdgeInsets.only(bottom: 10),
                       child: WhiteCard(
@@ -351,43 +359,60 @@ class _TeacherMetric extends StatelessWidget {
     required this.label,
     required this.value,
     required this.icon,
+    this.onTap,
   });
 
   final String label;
   final String value;
   final IconData icon;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.12),
+    return Material(
+      color: Colors.white.withValues(alpha: 0.12),
+      borderRadius: BorderRadius.circular(15),
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(15),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: AppColors.cream, size: 18),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-            ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(icon, color: AppColors.cream, size: 18),
+                  const Spacer(),
+                  if (onTap != null)
+                    Icon(
+                      Icons.arrow_forward_ios_rounded,
+                      size: 10,
+                      color: Colors.white.withValues(alpha: 0.7),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                value,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.78),
+                  fontSize: 10,
+                ),
+              ),
+            ],
           ),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.78),
-              fontSize: 10,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
