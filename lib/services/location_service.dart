@@ -13,7 +13,7 @@ class LocationCheckResult {
 }
 
 class LocationService {
-  static const double maxAttendanceRadiusMeters = 5.0;
+  static const double maxAttendanceRadiusMeters = 300.0;
 
   /// Memastikan layanan lokasi aktif dan izin diberikan, lalu mengambil koordinat GPS terbaru.
   Future<Position> getCurrentPosition() async {
@@ -41,9 +41,7 @@ class LocationService {
     }
 
     return Geolocator.getCurrentPosition(
-      locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.best,
-      ),
+      locationSettings: const LocationSettings(accuracy: LocationAccuracy.best),
     );
   }
 
